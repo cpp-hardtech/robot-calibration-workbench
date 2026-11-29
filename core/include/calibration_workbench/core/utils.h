@@ -205,7 +205,7 @@ Eigen::Isometry3d poseCalToEigen(const Pose6d& pose);
  *   If they are not close, we know that the correspondences are not valid
  *
  * Each correspondence contributes two equations for the eight unknown homography coefficients.
- * The fit minimizes \f$ \lVert A H - b \rVert_2^2 \f$ over all input correspondences.
+ * The fit minimizes \f$ \left\| A H - b \right\|_2^2 \f$ over all input correspondences.
  *
  *   - A is matrix (size 2*n x 8), where n is the number of corresponding vectors
  *   - H is a vector (size 8 x 1) of the unknown elements of the homography matrix
