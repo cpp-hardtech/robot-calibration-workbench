@@ -4,6 +4,7 @@
 #include <calibration_workbench/core/utils.h>
 
 #include <Eigen/Dense>
+#include <string>
 
 namespace calibration_workbench
 {
@@ -148,14 +149,18 @@ Eigen::VectorXd calculateHomographyError(const Correspondence3D3D::Set& correspo
   for (std::size_t i = 0; i < correspondences.size(); ++i)
   {
     const auto& corr = correspondences[i];
+    const double depth = corr.in_image.z();
+    if (!corr.in_image.allFinite() || depth <= 0.0)
+      throw ICalException("3D homography correspondence at index " + std::to_string(i) +
+                          " must have a finite camera-space point with positive depth");
 
     // Store the z value of the correspondence
-    z_values[i] = corr.in_image.z();
+    z_values[i] = depth;
 
     // Generate a scaled 2D correspondence
     Correspondence2D3D corr_2d;
     corr_2d.in_target = corr.in_target;
-    corr_2d.in_image = (corr.in_image / corr.in_image.z()).head<2>();
+    corr_2d.in_image = corr.in_image.head<2>() / depth;
     correspondences_2d.push_back(corr_2d);
   }
 

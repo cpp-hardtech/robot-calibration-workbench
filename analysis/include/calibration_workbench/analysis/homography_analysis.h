@@ -80,8 +80,11 @@ Eigen::VectorXd calculateHomographyError(const Correspondence2D3D::Set& correspo
                                          const CorrespondenceSampler& correspondence_sampler);
 
 /**
- * @brief Calculates the homography error for correspondences of 3D planar points using calculateHomographyError
+ * @brief Computes homography errors for corresponding 3D planar points
+ *
+ * The measured points in camera coordinates must be finite and have positive depth.
  * @return A vector of homography errors for each correspondence
+ * @throws ICalException if a camera-space measurement is non-finite or has nonpositive depth
  * @ingroup analysis_homography
  */
 Eigen::VectorXd calculateHomographyError(const Correspondence3D3D::Set& correspondences,
