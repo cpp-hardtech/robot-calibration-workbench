@@ -53,6 +53,7 @@ string(
 if(NOT count OR CMAKE_MATCH_1 LESS 4)
   message(FATAL_ERROR "Expected at least four correspondences: ${pose}")
 endif()
+set(expected_count "${CMAKE_MATCH_1}")
 string(
   REGEX MATCH
         "reprojection_rms_px: ([+0-9.eE-]+)"
@@ -65,6 +66,57 @@ if(NOT rms
       0.5)
   message(FATAL_ERROR "Expected a reprojection RMS under 0.5 px: ${pose}")
 endif()
+
+if(pose MATCHES "reprojection_residuals")
+  message(FATAL_ERROR "The default pose report includes residuals")
+endif()
+
+execute_process(
+  COMMAND "${ESTIMATE_POSE}" "${target}" "${camera}" "${image}" --include-residuals
+  RESULT_VARIABLE status
+  OUTPUT_VARIABLE pose_with_residuals
+  ERROR_VARIABLE diagnostic)
+if(NOT
+   status
+   EQUAL
+   0)
+  message(FATAL_ERROR "Failed to export target pose residuals (${status}): ${diagnostic}")
+endif()
+string(
+  REGEX MATCHALL
+        "\n  - point_index: [0-9]+"
+        indices
+        "${pose_with_residuals}")
+list(LENGTH indices index_count)
+if(NOT
+   pose_with_residuals
+   MATCHES
+   "\nreprojection_residuals:\n"
+   OR NOT
+      index_count
+      EQUAL
+      expected_count)
+  message(FATAL_ERROR "Expected ${expected_count} indexed residuals, got ${index_count}")
+endif()
+foreach(
+  field IN
+  ITEMS target_point
+        observed_px
+        projected_px
+        residual_px)
+  string(
+    REGEX MATCHALL
+          "\n    ${field}: "
+          fields
+          "${pose_with_residuals}")
+  list(LENGTH fields field_count)
+  if(NOT
+     field_count
+     EQUAL
+     expected_count)
+    message(FATAL_ERROR "Expected ${expected_count} fields named ${field}, got ${field_count}")
+  endif()
+endforeach()
 
 function(
   expect_failure

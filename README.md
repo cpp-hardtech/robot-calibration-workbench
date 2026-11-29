@@ -270,6 +270,12 @@ into the OpenCV camera optical frame (right, down, forward): `p_camera = R * p_t
 Translation uses the target's configured units. RMS is the root mean square Euclidean
 reprojection error per point in pixels, using the calibrated distortion coefficients.
 
+Append `--include-residuals` to inspect individual detections. The
+`reprojection_residuals` sequence follows the correspondence order and includes
+a zero-based `point_index` and `target_point` in the target's configured units.
+Each row also contains `observed_px`, `projected_px`, and `residual_px` as
+`[x, y]` pairs. The residual is the projected pixel minus the observed pixel.
+
 Exit status is `0` for a pose, `2` for invalid command usage, and `1` for invalid inputs,
 insufficient target correspondences, or pose estimation or output failure. Input and
 estimation errors are reported to standard error before writing a result.

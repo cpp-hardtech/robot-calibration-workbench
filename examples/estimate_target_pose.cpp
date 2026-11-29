@@ -7,6 +7,7 @@
 #include <opencv2/calib3d.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -18,7 +19,16 @@ namespace
 {
 using namespace calibration_workbench;
 
-YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence2D3D::Set& correspondences)
+template <std::size_t N>
+YAML::Node coordinateSequence(const std::array<double, N>& coordinates)
+{
+  YAML::Node node(coordinates);
+  node.SetStyle(YAML::EmitterStyle::Flow);
+  return node;
+}
+
+YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence2D3D::Set& correspondences,
+                        bool include_residuals)
 {
   if (correspondences.size() < 4)
     throw std::runtime_error("At least four target correspondences are required");
@@ -61,10 +71,24 @@ YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence
   std::vector<cv::Point2d> projected_points;
   cv::projectPoints(target_points, rotation_vector, translation, camera_matrix, distortion, projected_points);
   double squared_error = 0.0;
+  YAML::Node residuals;
   for (std::size_t i = 0; i < image_points.size(); ++i)
   {
-    const cv::Point2d residual = projected_points[i] - image_points[i];
+    const auto& observed = image_points[i];
+    const auto& projected = projected_points[i];
+    const cv::Point2d residual = projected - observed;
     squared_error += residual.dot(residual);
+    if (include_residuals)
+    {
+      const auto& target = target_points[i];
+      YAML::Node row;
+      row["point_index"] = i;
+      row["target_point"] = coordinateSequence(std::array{ target.x, target.y, target.z });
+      row["observed_px"] = coordinateSequence(std::array{ observed.x, observed.y });
+      row["projected_px"] = coordinateSequence(std::array{ projected.x, projected.y });
+      row["residual_px"] = coordinateSequence(std::array{ residual.x, residual.y });
+      residuals.push_back(row);
+    }
   }
   const double rms = std::sqrt(squared_error / static_cast<double>(image_points.size()));
   if (!std::isfinite(rms))
@@ -74,19 +98,23 @@ YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence
   report["target_to_camera"] = target_to_camera;
   report["correspondence_count"] = correspondences.size();
   report["reprojection_rms_px"] = rms;
+  if (include_residuals)
+    report["reprojection_residuals"] = residuals;
   return report;
 }
 }  // namespace
 
 int main(int argc, char** argv)
 {
-  constexpr auto usage = "Usage: calibration_workbench_estimate_target_pose <target.yaml> <camera.yaml> <image>\n";
+  constexpr auto usage = "Usage: calibration_workbench_estimate_target_pose <target.yaml> <camera.yaml> <image>"
+                         " [--include-residuals]\n";
   if (argc == 2 && std::string_view(argv[1]) == "--help")
   {
     std::cout << usage;
     return 0;
   }
-  if (argc != 4)
+  const bool include_residuals = argc == 5 && std::string_view(argv[4]) == "--include-residuals";
+  if (argc != 4 && !include_residuals)
   {
     std::cerr << usage;
     return 2;
@@ -107,7 +135,7 @@ int main(int argc, char** argv)
     loader.search_libraries_env = CALIBRATION_WORKBENCH_SEARCH_LIBRARIES_ENV;
     const auto factory = loader.createInstance<TargetFinderFactoryOpenCV>(getMember<std::string>(target, "type"));
     const auto finder = factory->create(target);
-    const YAML::Node report = estimatePose(camera, finder->findCorrespondences(image));
+    const YAML::Node report = estimatePose(camera, finder->findCorrespondences(image), include_residuals);
 
     YAML::Emitter emitter;
     emitter.SetDoublePrecision(std::numeric_limits<double>::max_digits10);
