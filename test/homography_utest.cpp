@@ -99,6 +99,39 @@ TEST_F(HomographyTest, NoisyCorrespondences)
   EXPECT_GT(error.mean(), 0.0);
 }
 
+TEST(Homography, RejectsInvalidCameraPointsIn3D)
+{
+  Correspondence3D3D::Set correspondences;
+  const GridCorrespondenceSampler sampler(3, 4);
+  for (int row = 0; row < 3; ++row)
+    for (int col = 0; col < 4; ++col)
+    {
+      const Eigen::Vector3d point(SPACING * col, SPACING * row, 0.0);
+      const Eigen::Vector3d measured = point + Eigen::Vector3d(0.08, -0.03, 0.5);
+      correspondences.emplace_back(measured, point);
+    }
+
+  // This interior point is evaluated against the homography fitted to the four corners.
+  auto& measured = correspondences.at(5).in_image;
+  measured.x() += 0.001;
+  const Eigen::VectorXd errors = calculateHomographyError(correspondences, sampler);
+  ASSERT_EQ(errors.size(), static_cast<Eigen::Index>(correspondences.size()));
+  ASSERT_TRUE(errors.allFinite());
+  EXPECT_NEAR(errors[5], 0.001, 1.0e-12);
+
+  for (const double depth :
+       { 0.0, -0.5, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN() })
+  {
+    SCOPED_TRACE(depth);
+    measured.z() = depth;
+    EXPECT_THROW(calculateHomographyError(correspondences, sampler), ICalException);
+  }
+
+  measured.z() = 0.5;
+  measured.x() = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_THROW(calculateHomographyError(correspondences, sampler), ICalException);
+}
+
 TEST(Homography, RejectsCollinearCorrespondences)
 {
   Correspondence2D3D::Set correspondences;
