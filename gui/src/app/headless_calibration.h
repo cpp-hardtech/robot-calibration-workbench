@@ -1,5 +1,7 @@
 #pragma once
 
+#include <charconv>
+#include <cstddef>
 #include <filesystem>
 #include <iostream>
 #include <optional>
@@ -8,6 +10,32 @@
 
 namespace calibration_workbench
 {
+inline constexpr auto OBSERVATION_VALIDATION_ARGUMENTS = " --validate-only config.yaml observations.yaml report.csv "
+                                                         "[--min-usable-observations N]\n";
+
+inline std::optional<std::size_t> parseObservationValidationMinimum(int argc, char** argv)
+{
+  if (argc != 5 && argc != 7)
+    return std::nullopt;
+
+  constexpr std::string_view minimum_flag = "--min-usable-observations";
+  const std::string_view report_path = argv[4];
+  if (report_path.empty() || report_path == minimum_flag)
+    return std::nullopt;
+  if (argc == 5)
+    return 1;
+  if (std::string_view(argv[5]) != minimum_flag)
+    return std::nullopt;
+
+  const std::string_view value = argv[6];
+  const auto* end = value.data() + value.size();
+  std::size_t minimum = 0;
+  const auto parsed = std::from_chars(value.data(), end, minimum);
+  if (parsed.ec != std::errc{} || parsed.ptr != end || minimum == 0)
+    return std::nullopt;
+  return minimum;
+}
+
 struct HeadlessOutputArguments
 {
   int positional_argc;
@@ -52,7 +80,7 @@ inline void validateObservationReportPath(const char* report_path, const char* c
   }
 }
 template <typename Widget>
-int runObservationValidation(Widget& widget, char** argv)
+int runObservationValidation(Widget& widget, char** argv, std::size_t minimum)
 {
   try
   {
@@ -62,9 +90,12 @@ int runObservationValidation(Widget& widget, char** argv)
     widget.validateObservationOutputPaths(nullptr, nullptr, argv[4]);
     const auto usable = widget.validateObservations();
     widget.saveObservationReport(argv[4]);
-    if (usable == 0)
+    if (usable < minimum)
     {
-      std::cerr << "No usable observations for calibration\n";
+      if (minimum == 1)
+        std::cerr << "No usable observations for calibration\n";
+      else
+        std::cerr << "Usable observation count " << usable << " is below the required minimum of " << minimum << '\n';
       return 1;
     }
 

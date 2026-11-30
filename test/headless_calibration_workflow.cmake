@@ -229,6 +229,87 @@ foreach(app IN ITEMS "${INTRINSIC_APP}" "${HAND_EYE_APP}")
   endif()
 endforeach()
 
+set(minimum_manifest "${OUTPUT_DIR}/observation-minimum.yaml")
+file(WRITE "${minimum_manifest}"
+     "data:\n  - image: \"${SAMPLE_DIR}/images/0.png\"\n    pose: \"${SAMPLE_DIR}/poses/0.yaml\"\n"
+     "  - image: minimum-missing.png\n    pose: \"${SAMPLE_DIR}/poses/0.yaml\"\n")
+set(meets_minimum_report "${OUTPUT_DIR}/meets-minimum.csv")
+set(below_minimum_report "${OUTPUT_DIR}/below-minimum.csv")
+set(invalid_minimum_report "${OUTPUT_DIR}/invalid-minimum.csv")
+foreach(app IN ITEMS "${INTRINSIC_APP}" "${HAND_EYE_APP}")
+  file(
+    REMOVE
+    "${meets_minimum_report}"
+    "${below_minimum_report}"
+    "${invalid_minimum_report}")
+  run_calibration(
+    "${app}"
+    --validate-only
+    0
+    ""
+    "${config}"
+    "${minimum_manifest}"
+    "${meets_minimum_report}"
+    --min-usable-observations
+    1)
+  run_calibration(
+    "${app}"
+    --validate-only
+    1
+    "Usable observation count 1 is below the required minimum of 2"
+    "${config}"
+    "${minimum_manifest}"
+    "${below_minimum_report}"
+    --min-usable-observations
+    2)
+  file(READ "${meets_minimum_report}" minimum_csv)
+  file(READ "${below_minimum_report}" below_minimum_csv)
+  if(NOT
+     minimum_csv
+     STREQUAL
+     below_minimum_csv
+     OR NOT
+        below_minimum_csv
+        MATCHES
+        "Included in calibration"
+     OR NOT
+        below_minimum_csv
+        MATCHES
+        "minimum-missing.png.*Image file does not exist")
+    message(FATAL_ERROR "Both threshold outcomes must write the full observation report")
+  endif()
+
+  foreach(
+    minimum IN
+    ITEMS 0
+          -1
+          1.5
+          18446744073709551616)
+    run_calibration(
+      "${app}"
+      --validate-only
+      1
+      "Usage:.*--min-usable-observations"
+      "${config}"
+      "${minimum_manifest}"
+      "${invalid_minimum_report}"
+      --min-usable-observations
+      "${minimum}")
+  endforeach()
+  run_calibration(
+    "${app}"
+    --validate-only
+    1
+    "Usage:.*--min-usable-observations"
+    "${config}"
+    "${minimum_manifest}"
+    "${invalid_minimum_report}"
+    --min-usable-observations)
+  if(EXISTS "${invalid_minimum_report}")
+    message(FATAL_ERROR "An invalid minimum unexpectedly wrote an observation report")
+  endif()
+endforeach()
+
 set(collision_image "${OUTPUT_DIR}/report-image.png")
 set(collision_pose "${OUTPUT_DIR}/report-pose.yaml")
 set(collision_manifest "${OUTPUT_DIR}/report-collision.yaml")
