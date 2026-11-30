@@ -21,11 +21,8 @@ using namespace calibration_workbench;
 
 std::string WINDOW = "window";
 
-PnPNoiseStat run(const path& calibration_file)
+PnPNoiseStat run(const YAML::Node& config, const path& data_dir)
 {
-  // Parse parameters
-  YAML::Node config = YAML::LoadFile(calibration_file.string());
-
   // Load the target finder
   boost_plugin_loader::PluginLoader loader;
   loader.search_libraries.insert(loader.search_libraries.end(), CALIBRATION_WORKBENCH_PLUGIN_LIBRARIES);
@@ -53,9 +50,9 @@ PnPNoiseStat run(const path& calibration_file)
   problem_set.reserve(data.size());
   for (std::size_t i = 0; i < data.size(); ++i)
   {
-    // Each entry should have an image path. This path is relative to the root_path directory!
+    // Each entry has an image path relative to the calibration file's directory.
     const auto img_path = data[i]["image"].as<std::string>();
-    static cv::Mat image = readImageOpenCV((calibration_file.parent_path() / img_path).string());
+    const cv::Mat image = readImageOpenCV((data_dir / img_path).string());
 
     // Find the observations in the image
     TargetFeatures2D target_features;
@@ -107,6 +104,11 @@ PnPNoiseStat run(const path& calibration_file)
   return result;
 }
 
+PnPNoiseStat run(const path& calibration_file)
+{
+  return run(YAML::LoadFile(calibration_file.string()), calibration_file.parent_path());
+}
+
 #ifndef CALIBRATION_WORKBENCH_ENABLE_TESTING
 
 int main(int argc, char** argv)
@@ -137,6 +139,19 @@ TEST(NoiseQualification, NoiseQualification2D)
 
   ASSERT_LT(stats.p_stat.stdev.norm(), 0.0005);       // meters
   ASSERT_LT(stats.q_stat.stdev, 0.1 * M_PI / 180.0);  // radians
+}
+
+TEST(NoiseQualification, NoiseQualification2DUsesEveryFrame)
+{
+  const path data_dir = path(EXAMPLE_DATA_DIR) / "noise_qualification";
+  YAML::Node config = YAML::LoadFile((data_dir / "cal_data.yaml").string());
+  YAML::Node frames(YAML::NodeType::Sequence);
+  frames[0]["image"] = "../test_set_10x10/images/0.png";
+  frames[1]["image"] = "../test_set_10x10/images/1.png";
+  config["data"] = frames;
+
+  const PnPNoiseStat stats = run(config, data_dir);
+  EXPECT_GT(stats.p_stat.stdev.norm(), 1e-6);  // meters
 }
 
 int main(int argc, char** argv)
