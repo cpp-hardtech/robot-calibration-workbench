@@ -59,6 +59,7 @@ string(
         "reprojection_rms_px: ([+0-9.eE-]+)"
         rms
         "${pose}")
+set(expected_rms "${CMAKE_MATCH_1}")
 if(NOT rms
    OR NOT
       CMAKE_MATCH_1
@@ -117,6 +118,79 @@ foreach(
     message(FATAL_ERROR "Expected ${expected_count} fields named ${field}, got ${field_count}")
   endif()
 endforeach()
+
+function(
+  check_rms_limit
+  expected_status
+  expected_output
+  expected_diagnostic)
+  execute_process(
+    COMMAND "${ESTIMATE_POSE}" "${target}" "${camera}" "${image}" ${ARGN}
+    RESULT_VARIABLE status
+    OUTPUT_VARIABLE output
+    ERROR_VARIABLE diagnostic)
+  if(NOT
+     status
+     STREQUAL
+     expected_status
+     OR NOT
+        output
+        STREQUAL
+        expected_output
+     OR NOT
+        diagnostic
+        MATCHES
+        "${expected_diagnostic}")
+    message(FATAL_ERROR "Unexpected RMS limit result (${status}): ${output}\n${diagnostic}")
+  endif()
+endfunction()
+
+check_rms_limit(
+  0
+  "${pose}"
+  "^$"
+  --max-rms-px
+  "${expected_rms}")
+check_rms_limit(
+  0
+  "${pose_with_residuals}"
+  "^$"
+  --max-rms-px
+  0.5
+  --include-residuals)
+check_rms_limit(
+  1
+  ""
+  "Reprojection RMS [^\n]+ px exceeds limit 0 px"
+  --include-residuals
+  --max-rms-px
+  0)
+foreach(
+  value IN
+  ITEMS -1
+        inf
+        nan
+        0.5px)
+  check_rms_limit(
+    2
+    ""
+    "^Usage:"
+    --max-rms-px
+    "${value}")
+endforeach()
+check_rms_limit(
+  2
+  ""
+  "^Usage:"
+  --max-rms-px)
+check_rms_limit(
+  2
+  ""
+  "^Usage:"
+  --max-rms-px
+  0.5
+  --max-rms-px
+  1.0)
 
 function(
   expect_failure

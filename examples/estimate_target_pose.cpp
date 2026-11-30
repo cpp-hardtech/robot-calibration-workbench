@@ -9,8 +9,12 @@
 
 #include <array>
 #include <cmath>
+#include <iomanip>
 #include <iostream>
 #include <limits>
+#include <locale>
+#include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -18,6 +22,42 @@
 namespace
 {
 using namespace calibration_workbench;
+
+struct PoseOptions
+{
+  bool include_residuals = false;
+  std::optional<double> max_rms_px;
+};
+
+std::optional<PoseOptions> parsePoseOptions(int argc, char** argv)
+{
+  if (argc < 4)
+    return std::nullopt;
+
+  PoseOptions options;
+  for (int i = 4; i < argc; ++i)
+  {
+    const std::string_view argument = argv[i];
+    if (argument == "--include-residuals" && !options.include_residuals)
+    {
+      options.include_residuals = true;
+    }
+    else if (argument == "--max-rms-px" && !options.max_rms_px && i + 1 < argc)
+    {
+      std::istringstream input{ argv[++i] };
+      input.imbue(std::locale::classic());
+      double limit = 0.0;
+      if (!(input >> std::noskipws >> limit) || !input.eof() || !std::isfinite(limit) || limit < 0.0)
+        return std::nullopt;
+      options.max_rms_px = limit;
+    }
+    else
+    {
+      return std::nullopt;
+    }
+  }
+  return options;
+}
 
 template <std::size_t N>
 YAML::Node coordinateSequence(const std::array<double, N>& coordinates)
@@ -28,7 +68,7 @@ YAML::Node coordinateSequence(const std::array<double, N>& coordinates)
 }
 
 YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence2D3D::Set& correspondences,
-                        bool include_residuals)
+                        const PoseOptions& options)
 {
   if (correspondences.size() < 4)
     throw std::runtime_error("At least four target correspondences are required");
@@ -78,7 +118,7 @@ YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence
     const auto& projected = projected_points[i];
     const cv::Point2d residual = projected - observed;
     squared_error += residual.dot(residual);
-    if (include_residuals)
+    if (options.include_residuals)
     {
       const auto& target = target_points[i];
       YAML::Node row;
@@ -93,12 +133,19 @@ YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence
   const double rms = std::sqrt(squared_error / static_cast<double>(image_points.size()));
   if (!std::isfinite(rms))
     throw std::runtime_error("The estimated target pose has a non-finite reprojection error");
+  if (options.max_rms_px && rms > *options.max_rms_px)
+  {
+    std::ostringstream error;
+    error << std::setprecision(std::numeric_limits<double>::max_digits10) << "Reprojection RMS " << rms
+          << " px exceeds limit " << *options.max_rms_px << " px";
+    throw std::runtime_error(error.str());
+  }
 
   YAML::Node report;
   report["target_to_camera"] = target_to_camera;
   report["correspondence_count"] = correspondences.size();
   report["reprojection_rms_px"] = rms;
-  if (include_residuals)
+  if (options.include_residuals)
     report["reprojection_residuals"] = residuals;
   return report;
 }
@@ -107,14 +154,14 @@ YAML::Node estimatePose(const ROSCameraCalibration& camera, const Correspondence
 int main(int argc, char** argv)
 {
   constexpr auto usage = "Usage: calibration_workbench_estimate_target_pose <target.yaml> <camera.yaml> <image>"
-                         " [--include-residuals]\n";
+                         " [--include-residuals] [--max-rms-px <pixels>]\n";
   if (argc == 2 && std::string_view(argv[1]) == "--help")
   {
     std::cout << usage;
     return 0;
   }
-  const bool include_residuals = argc == 5 && std::string_view(argv[4]) == "--include-residuals";
-  if (argc != 4 && !include_residuals)
+  const auto options = parsePoseOptions(argc, argv);
+  if (!options)
   {
     std::cerr << usage;
     return 2;
@@ -135,7 +182,7 @@ int main(int argc, char** argv)
     loader.search_libraries_env = CALIBRATION_WORKBENCH_SEARCH_LIBRARIES_ENV;
     const auto factory = loader.createInstance<TargetFinderFactoryOpenCV>(getMember<std::string>(target, "type"));
     const auto finder = factory->create(target);
-    const YAML::Node report = estimatePose(camera, finder->findCorrespondences(image), include_residuals);
+    const YAML::Node report = estimatePose(camera, finder->findCorrespondences(image), *options);
 
     YAML::Emitter emitter;
     emitter.SetDoublePrecision(std::numeric_limits<double>::max_digits10);
