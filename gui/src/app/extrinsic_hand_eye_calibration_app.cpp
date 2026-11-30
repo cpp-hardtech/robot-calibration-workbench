@@ -27,9 +27,11 @@ int main(int argc, char** argv)
   const std::string_view mode = argc > 1 ? argv[1] : "";
   const bool headless = mode == "--headless";
   const bool validation_only = mode == "--validate-only";
-  if (validation_only && (argc != 5 || argv[4][0] == '\0'))
+  const auto minimum =
+      validation_only ? calibration_workbench::parseObservationValidationMinimum(argc, argv) : std::nullopt;
+  if (validation_only && !minimum)
   {
-    std::cerr << "Usage: " << argv[0] << " --validate-only config.yaml observations.yaml report.csv\n";
+    std::cerr << "Usage: " << argv[0] << calibration_workbench::OBSERVATION_VALIDATION_ARGUMENTS;
     return 1;
   }
 
@@ -62,7 +64,7 @@ int main(int argc, char** argv)
   auto cal = new calibration_workbench::ExtrinsicHandEyeCalibrationWidget(window);
 
   if (validation_only)
-    return calibration_workbench::runObservationValidation(*cal, argv);
+    return calibration_workbench::runObservationValidation(*cal, argv, *minimum);
 
   // Add the calibration widget as a docked widget on the left side of the main window
   auto dock = new QDockWidget("Calibration", window);

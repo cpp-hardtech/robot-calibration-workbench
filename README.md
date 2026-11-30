@@ -138,9 +138,13 @@ calibration_workbench_camera_intrinsic_calibration_app --validate-only config.ya
 calibration_workbench_extrinsic_hand_eye_calibration_app --validate-only config.yaml observations.yaml report.csv
 ```
 
-The command exits with 0 when it writes the report with at least one usable observation. If every
-observation is rejected, it writes the rejection reasons and exits with 1. Invalid or empty input
+By default, the command exits with 0 when it writes a report with at least one usable observation.
+If every observation is rejected, it writes the rejection reasons and exits with 1. Invalid or empty input
 and report-write errors also exit with 1. Validation does not solve a calibration or write result files.
+
+Append `--min-usable-observations N` to require a larger set, where `N` is a
+positive integer. If the usable count is below the minimum, the command keeps
+the full CSV, reports the shortfall, and exits with 1.
 
 ## Docker
 
