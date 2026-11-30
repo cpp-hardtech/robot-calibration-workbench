@@ -276,6 +276,12 @@ a zero-based `point_index` and `target_point` in the target's configured units.
 Each row also contains `observed_px`, `projected_px`, and `residual_px` as
 `[x, y]` pairs. The residual is the projected pixel minus the observed pixel.
 
+Pass `--max-rms-px 0.5` to accept an estimate only when its RMS is at or below
+0.5 pixels. The limit must be finite and nonnegative and can be combined with
+`--include-residuals`. When the estimate exceeds the limit, the command exits
+with status 1, reports the measured RMS and limit to standard error, and keeps
+standard output empty.
+
 Exit status is `0` for a pose, `2` for invalid command usage, and `1` for invalid inputs,
 insufficient target correspondences, or pose estimation or output failure. Input and
 estimation errors are reported to standard error before writing a result.
